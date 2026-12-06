@@ -59,3 +59,131 @@ want issue credit (optional, not created for you). Submit the peer-review form i
 3. **Days 5 to 6**: Helen writes the executive summary (#8) from executed results; reviewers check numbers against notebooks.
 4. **Day 7**: Jorlfran runs the fresh-clone check (#9) and fixes what fails.
 5. **Before submitting**: each member files the peer-review form; README checklist updated.
+
+
+---
+
+# Third Submission: Deployment (FastAPI + Streamlit)
+
+Due: presentation and live demo **Thursday, Dec 10** (5:00 to 7:00 PM). Executive summary, repo review,
+deck on Canvas, and each member's peer-review form are due the same day.
+
+Interface between all pieces: **`docs/DEPLOYMENT_CONTRACT.md`** (read it first; change it only by PR).
+Same rules as before: one branch per task, one PR per task with a real description, reviewed by someone else,
+conventional commits, never commit to `main`, never commit data or model files.
+
+Pablo will not present, so he takes the largest share of code and reviews. Everyone else owns one code PR,
+one smaller task, and part of the presentation.
+
+## Task assignments
+
+| # | Owner | Branch | Deliverable |
+|---|-------|--------|-------------|
+| 10 | Pablo | `docs/deployment-contract` | `docs/DEPLOYMENT_CONTRACT.md` and this workflow section |
+| 11 | Helen | `feature/final-model` | `src/risk_data/train_final.py`, `notebooks/08_final_model.ipynb`, `models/model.pkl` + `models/metrics.json` (generated, gitignored), tests |
+| 12 | Pablo | `feature/predict-module` | `src/risk_data/predict.py`, unit tests, new pinned deps in the env yml |
+| 13 | Jorlfran | `feature/fastapi-service` | `src/risk_api/`, `TestClient` tests |
+| 14 | Lilly | `feature/streamlit-app` | `app/streamlit_app.py`, sample batch CSV script |
+| 15 | Pablo | `chore/ci-docker` | GitHub Actions pytest workflow, `Dockerfile`, `docker-compose.yml`, smoke test, `docs/DEMO.md` |
+| 16 | Helen | `docs/final-report` | Updated `reports/executive_summary.md` (feedback fixes + deployment paragraph, max 600 words) and deck skeleton |
+| 17 | Jorlfran | `docs/deck-technical` | Deck sections: leakage, tuning, limitations, recommendations |
+| 18 | Lilly | `docs/final-repo-check` | Fresh-clone run (env, train_final, API, Streamlit, tests), README and checklist update |
+
+Per person: Pablo 4 (incl. contract), Helen 2, Jorlfran 2, Lilly 2. Pablo's extra load is because he is not presenting.
+
+## Individual workflows
+
+### Pablo (contract, predict module, CI/Docker, reviews)
+1. Push `docs/deployment-contract`, open the PR, get Lilly or Helen to approve, merge. Day 1.
+2. `feature/predict-module`: branch from `main` after the contract merges. Write tests first (RED), then
+   `predict.py` (`load_artifacts`, `predict_one`, `predict_batch`) per the contract. Until Helen's artifact
+   exists, test with a tiny pipeline fitted on a few cleaned rows. Add the pinned deps to the env yml
+   (`fastapi`, `uvicorn`, `python-multipart`, `pydantic`, `httpx`, `streamlit`, `joblib`, `requests`),
+   rebuild the env, run `pytest`. Open PR, reviewer: Jorlfran. Day 2.
+3. `chore/ci-docker`: after the API and Streamlit PRs are merged, add the pytest workflow
+   (`.github/workflows/`), Dockerfile and compose for API + Streamlit, a smoke test that hits `/health`
+   and `/predict`, and `docs/DEMO.md` (exact commands, sample inputs, expected output, what to say if the
+   demo fails) so Lilly can run the demo without him. Reviewer: Helen. Day 3 to 4.
+4. Reviews: Jorlfran's API PR, Helen's report PR (check every number against executed notebook output).
+   Leave at least one substantive comment on each.
+5. Submit his own peer-review form.
+
+### Helen (final model artifact, report, deck skeleton)
+1. `feature/final-model`: branch from `main`. Write tests first: artifact loads, `metrics.json` has
+   `threshold`, `features`, `test_metrics`, and feature list matches the contract.
+2. Write `train_final.py` (run with `python -m risk_data.train_final`): `load_model_data`, `split_features`,
+   drop `Debt_Equity_Ratio`, `Cash_Flow`, `Total_Liabilities`, `make_train_test_split`, fit the chosen
+   pipeline on train only, pick the threshold from **training CV** predictions only (never the test set),
+   evaluate once on test, write `models/model.pkl` (joblib) and `models/metrics.json`. Use the same
+   `random_state` as the other notebooks.
+3. `notebooks/08_final_model.ipynb`: explain the model choice and threshold with a precision/recall vs
+   threshold chart saved to `reports/figures/`; state limitations honestly. Must pass Restart & Run All.
+   Add `models/*` to `.gitignore` (keep `models/.gitkeep`). PR reviewer: Lilly. Day 1 to 2.
+4. `docs/final-report`: after the demo works, update the executive summary with the 2nd-submission
+   feedback and one deployment paragraph (max 600 words, numbers only from executed output). Build the
+   deck skeleton (agenda, project topic and goal, dataset: variables, time span, source) and the problem
+   and data slides. Reviewer: Pablo. Day 3 to 4.
+5. Present the problem/data section. Submit the deck on Canvas. Submit her peer-review form.
+
+### Jorlfran (FastAPI service, technical deck sections)
+1. `feature/fastapi-service`: branch from `main`. Using the contract and a stub model, write tests first
+   with `TestClient`: `/health` ok, `/predict` valid and invalid payload (422), `/predict/batch` valid CSV,
+   empty CSV (400), missing columns (400), model files missing (503).
+2. Implement `src/risk_api/main.py` with Pydantic request/response models; call only
+   `risk_data.predict`. Run with `uvicorn risk_api.main:app` and check `/docs` works.
+   Reviewer: Pablo. Day 2 to 3.
+3. `docs/deck-technical`: slides for EDA key insights, leakage finding (rule-like label), reduced-feature
+   results, tuning, limitations, recommendations, taking numbers from notebooks 05 to 07 only.
+   Reviewer: Helen. Day 3 to 4.
+4. Review Pablo's predict-module PR. Present the modeling, leakage and limitations sections.
+   Submit his peer-review form.
+
+### Lilly (Streamlit app, fresh-clone check, demo)
+1. `feature/streamlit-app`: branch from `main`. Build `app/streamlit_app.py` against the API contract
+   (mock the API responses until the service is merged): single-company form with the 15 inputs and
+   sector dropdown, risk gauge or probability bar, threshold slider, batch CSV upload with results table
+   and CSV download, friendly message if the API is down, short caveat text from the executive summary.
+   API base URL from `RISK_API_URL`.
+2. Add a small script to generate a sample batch CSV from `data/processed/cleaned_data.csv`
+   (feature columns only). Reviewer: Jorlfran. Day 2 to 3.
+3. Review Helen's `feature/final-model` PR (Day 1 to 2).
+4. `docs/final-repo-check`: on a fresh clone, create the env, run collect, clean, `train_final`, start the
+   API and Streamlit, run `pytest` and every notebook top to bottom. Fix README and checklist items that
+   fail. Reviewer: Helen. Day 4.
+5. Run the live demo in class using Pablo's `DEMO.md`. Present the deployment section.
+   Submit her peer-review form.
+
+## Review rotation
+
+| PR | Author | Reviewer |
+|----|--------|----------|
+| 10 contract | Pablo | Lilly |
+| 11 final model | Helen | Lilly |
+| 12 predict module | Pablo | Jorlfran |
+| 13 FastAPI | Jorlfran | Pablo |
+| 14 Streamlit | Lilly | Jorlfran |
+| 15 CI/Docker | Pablo | Helen |
+| 16 final report | Helen | Pablo |
+| 17 deck technical | Jorlfran | Helen |
+| 18 repo check | Lilly | Helen |
+
+## Timeline
+
+| Day | Date | Goal |
+|-----|------|------|
+| 1 | Sun Dec 6 | Contract PR merged. Everyone pulls `main` and rebuilds the env. Helen and Pablo start the artifact and predict module; Jorlfran and Lilly start against stubs |
+| 2 | Mon Dec 7 | Final model and predict module PRs merged. New deps pinned in the env yml |
+| 3 | Tue Dec 8 | FastAPI and Streamlit PRs merged and cross-reviewed. Pablo starts CI/Docker and `DEMO.md` |
+| 4 | Wed Dec 9 | Report, deck and repo-check PRs merged. Full demo rehearsal from a fresh clone. Deck frozen and submitted on Canvas |
+| 5 | Thu Dec 10 | Present, demo, Q&A. Peer-review forms filed |
+
+## Presentation split (10 to 15 min + Q&A)
+
+| Section | Presenter |
+|---------|-----------|
+| Problem, dataset, cleaning | Helen |
+| EDA insights, modeling, leakage, tuning, limitations | Jorlfran |
+| Deployment architecture and live demo | Lilly |
+| Q&A | everyone present (extra point for each active participant) |
+
+Pablo does not present; he provides the technical notes for the deployment slides and the `DEMO.md` run guide.
