@@ -29,7 +29,7 @@ train_final.py --> models/model.pkl + models/metrics.json
 - Only load files this team produced (pickle can execute code on load).
 - The threshold is chosen from **training-set CV only**, never from the test set.
 
-## Input features (reduced set, 15 columns)
+## Input features (reduced set, 14 columns)
 
 Dropped on purpose (label leakage, see notebook 06): `Debt_Equity_Ratio`, `Cash_Flow`, `Total_Liabilities`.
 Identifiers (`Company_ID`, `Date`) and the target are not model inputs.
@@ -70,7 +70,7 @@ def predict_batch(df: pd.DataFrame, threshold: float | None = None) -> pd.DataFr
 | Method + path | Request | Response (200) |
 |---------------|---------|----------------|
 | `GET /health` | none | `{"status": "ok", "model_loaded": true, "threshold": 0.xx}` |
-| `POST /predict` | JSON body with the 15 features, optional `threshold` query param | `{"risk_probability": 0.31, "risk_label": 1, "threshold": 0.25}` |
+| `POST /predict` | JSON body with the 14 features, optional `threshold` query param | `{"risk_probability": 0.31, "risk_label": 1, "threshold": 0.25}` |
 | `POST /predict/batch` | multipart CSV upload (`file`), optional `threshold` query param | `{"n_rows": 120, "n_at_risk": 19, "predictions": [{"row": 0, "risk_probability": ..., "risk_label": ...}, ...]}` (include `Company_ID` per row if present) |
 
 Errors: `422` for invalid or missing fields (Pydantic), `400` for an unreadable/empty CSV or missing
