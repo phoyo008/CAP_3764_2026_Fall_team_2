@@ -16,6 +16,15 @@ dependencies:
   - pip=26.2.1
   - pip:
       - kagglehub==1.0.2
+      # deployment (third submission): model loading, API, and app
+      - joblib==1.6.0
+      - fastapi==0.165.2
+      - uvicorn==0.55.0
+      - python-multipart==0.0.34
+      - pydantic==2.14.4
+      - httpx==0.28.1
+      - requests==2.34.2
+      - streamlit==1.68.0
       # installs the local risk_data package (src/risk_data) in editable mode;
       # run `conda env create` from the project root so "." resolves correctly
       - -e .
