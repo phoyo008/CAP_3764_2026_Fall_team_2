@@ -140,7 +140,7 @@ Per person: Pablo 4 (incl. contract), Helen 2, Jorlfran 2, Lilly 2. Pablo's extr
 
 ### Lilly (Streamlit app, fresh-clone check, demo)
 1. `feature/streamlit-app`: branch from `main`. Build `app/streamlit_app.py` against the API contract
-   (mock the API responses until the service is merged): single-company form with the 15 inputs and
+   (mock the API responses until the service is merged): single-company form with the 14 inputs and
    sector dropdown, risk gauge or probability bar, threshold slider, batch CSV upload with results table
    and CSV download, friendly message if the API is down, short caveat text from the executive summary.
    API base URL from `RISK_API_URL`.
