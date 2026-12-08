@@ -75,6 +75,21 @@ conventional commits, never commit to `main`, never commit data or model files.
 Pablo will not present, so he takes the largest share of code and reviews. Everyone else owns one code PR,
 one smaller task, and part of the presentation.
 
+## Second-submission feedback: who fixes what
+
+The professor's five comments, mapped to owners. Details and exact steps are in the
+"Third-submission briefs" table of `docs/MODELING_NOTES.md`. Each fix goes in the owner's own PR.
+
+| Feedback | Fix | Owner | Status |
+|----------|-----|-------|--------|
+| Investigate target construction and leakage | Exploratory finding in MODELING_NOTES; re-derive in notebook 06 | Pablo (finding), Jorlfran (notebook) | finding written, notebook open |
+| Improve dataset versioning | Pinned Kaggle version + SHA-256 check, `docs/DATA.md` | Pablo | done |
+| Update repository documentation | README, DATA, MODELING_NOTES, contract; final README check | Pablo, Lilly | in progress |
+| Avoid repeated use of the test set | Train/validation/test split in `modeling.py`; notebooks 04 to 07 use validation, test only in 08 | Pablo (module, 04), Helen (05, 08), Jorlfran (06), Lilly (07) | module and 04 done |
+| Threshold from validation data | `select_threshold` helper; applied in `train_final` | Pablo (helper), Helen (final model) | helper done |
+| Reduce redundant recommendations, add visualizations | Executive summary rewrite | Helen | open |
+| Balance contributions, commit consistently | Small commits through the task, draft PRs early, real reviews | everyone | ongoing |
+
 ## Task assignments
 
 | # | Owner | Branch | Deliverable |
@@ -112,9 +127,9 @@ Per person: Pablo 4 (incl. contract), Helen 2, Jorlfran 2, Lilly 2. Pablo's extr
 1. `feature/final-model`: branch from `main`. Write tests first: artifact loads, `metrics.json` has
    `threshold`, `features`, `test_metrics`, and feature list matches the contract.
 2. Write `train_final.py` (run with `python -m risk_data.train_final`): `load_model_data`, `split_features`,
-   drop `Debt_Equity_Ratio`, `Cash_Flow`, `Total_Liabilities`, `make_train_test_split`, fit the chosen
-   pipeline on train only, pick the threshold from **training CV** predictions only (never the test set),
-   evaluate once on test, write `models/model.pkl` (joblib) and `models/metrics.json`. Use the same
+   drop `Debt_Equity_Ratio`, `Cash_Flow`, `Total_Liabilities`, `make_train_val_test_split`, fit the chosen
+   pipeline on train only, pick the threshold on the **validation** part with `select_threshold` (never the
+   test set), evaluate once on test at that threshold, write `models/model.pkl` (joblib) and `models/metrics.json`. Use the same
    `random_state` as the other notebooks.
 3. `notebooks/08_final_model.ipynb`: explain the model choice and threshold with a precision/recall vs
    threshold chart saved to `reports/figures/`; state limitations honestly. Must pass Restart & Run All.

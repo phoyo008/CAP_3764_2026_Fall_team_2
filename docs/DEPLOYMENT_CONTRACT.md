@@ -27,11 +27,16 @@ train_final.py --> models/model.pkl + models/metrics.json
 - Write with `joblib.dump(pipeline, MODEL_PATH)`, read with `joblib.load(MODEL_PATH)`.
 - Paths are constants in `risk_data/predict.py`: `MODEL_PATH`, `METRICS_PATH`. Nobody hardcodes them elsewhere.
 - Only load files this team produced (pickle can execute code on load).
-- The threshold is chosen from **training-set CV only**, never from the test set.
+- The threshold is chosen on the **validation split** (`modeling.select_threshold(y_val, proba_val)`), never on the
+  test set. The test set is scored once, by `train_final`, at that threshold (see "Evaluation protocol" in
+  `docs/MODELING_NOTES.md`).
 
 ## Input features (reduced set, 14 columns)
 
 Dropped on purpose (label leakage, see notebook 06): `Debt_Equity_Ratio`, `Cash_Flow`, `Total_Liabilities`.
+Known limit: `Net_Income` and `Return_on_Assets` still carry the cash-flow half of the labelling rule
+(see "How the target was constructed" in `docs/MODELING_NOTES.md`); they stay in unless the team changes this
+contract by PR, and the app, summary and deck must say so.
 Identifiers (`Company_ID`, `Date`) and the target are not model inputs.
 
 | Column | Type |
