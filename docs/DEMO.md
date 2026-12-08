@@ -13,7 +13,9 @@ Rehearse the whole guide once on the machine you will present from, **at least a
 A model screens companies for financial risk. The **API** (FastAPI) scores companies; the **web app**
 (Streamlit) is the front end. The model deliberately does **not** use `Debt_Equity_Ratio`,
 `Cash_Flow` or `Total_Liabilities`, because the labels look rule-generated from those columns
-(notebook 06). Say this in one sentence: *"The deployed model is the honest one, not the 100% one."*
+(notebook 06). Say this in one sentence: *"We deployed the model without the rule columns, not the 100% one."*
+Do not call it "the honest model": `Net_Income` and `Return_on_Assets` still mirror the cash-flow part of the
+rule (see `docs/MODELING_NOTES.md`), so the companies it flags are mostly the negative-income ones.
 
 ## 1. Setup the day before (about 10 minutes)
 
@@ -108,4 +110,9 @@ starts a fake API whose scores are made up. Never present its numbers as results
   removed; the cut-off can be lowered at the cost of more false alarms.
 - *Can it predict future distress?* No: one observation per company, no future outcome, so this is
   classification, not forecasting (see the executive summary limitations).
-- *How was the cut-off chosen?* From training cross-validation only, never the test set.
+- *How was the cut-off chosen?* On the validation split (20% of the data), never the test set. The test
+  set was scored once, for the final model.
+- *Is the remaining signal real?* Mostly not: the label is "debt-to-equity above 2.5 or negative cash flow",
+  and net income is a near copy of cash flow. Without those the models are close to guessing. That finding,
+  not the score, is our main result.
+- *Which dataset version?* Kaggle version 1, pinned in `collect.py` and verified by SHA-256 (`docs/DATA.md`).
