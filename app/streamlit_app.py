@@ -3,6 +3,7 @@
 Run from the repo root:  streamlit run app/streamlit_app.py
 The app only talks to the FastAPI service (set RISK_API_URL if it is not on localhost:8000).
 """
+import io
 from pathlib import Path
 
 import pandas as pd
@@ -57,7 +58,7 @@ use_default = st.sidebar.checkbox(
     help="The default cut-off was chosen from training data only.",
 )
 slider_value = st.sidebar.slider(
-    "Cut-off for flagging a company", 0.0, 1.0, float(model_threshold or 0.5), 0.01,
+    "Cut-off for flagging a company", 0.0, 1.0, 0.5 if model_threshold is None else float(model_threshold), 0.01,
     disabled=use_default,
     help="Scores at or above the cut-off are flagged as at risk. A lower cut-off flags more companies.",
 )
@@ -103,6 +104,7 @@ with batch_tab:
     if st.button("Score file", disabled=upload is None):
         try:
             st.session_state["batch_result"] = api.predict_batch(upload.name, upload.getvalue(), threshold)
+            st.session_state["batch_inputs"] = pd.read_csv(io.BytesIO(upload.getvalue()))
         except api.ApiError as error:
             st.session_state.pop("batch_result", None)
             show_error(error)
@@ -112,6 +114,7 @@ with batch_tab:
         left, right = st.columns(2)
         left.metric("Companies scored", batch["n_rows"])
         right.metric("Flagged as at risk", batch["n_at_risk"])
-        table = pd.DataFrame(batch["predictions"])
-        st.dataframe(table, use_container_width=True)
+        # Show each score next to the company data it came from; the API only returns the scores.
+        table = api.combine_results(st.session_state.get("batch_inputs"), batch["predictions"])
+        st.dataframe(table, width="stretch")
         st.download_button("Download results (CSV)", table.to_csv(index=False), "risk_predictions.csv", "text/csv")

@@ -5,6 +5,7 @@ the model itself. Every failure is turned into an ApiError with a message that i
 """
 import os
 
+import pandas as pd
 import requests
 
 DEFAULT_API_URL = "http://localhost:8000"
@@ -89,3 +90,16 @@ def risk_message(probability, label, threshold):
         return f"{score} The score is at or above the cut-off, so this company is flagged as at risk."
     return (f"{score} The score is below the cut-off, so this company is not flagged. "
             "That does not mean the company is safe.")
+
+
+def combine_results(inputs, predictions):
+    """Put each company's score next to the input columns it was scored from.
+
+    `inputs` is the uploaded CSV as a DataFrame and `predictions` is the API's list, where "row"
+    is the 0-based position in that file. If the two do not line up, show the predictions alone.
+    """
+    scores = pd.DataFrame(predictions)
+    if inputs is None or "row" not in scores or len(inputs) != len(scores):
+        return scores
+    scores = scores.set_index("row").reindex(range(len(inputs)))[["risk_probability", "risk_label"]]
+    return pd.concat([scores, inputs.reset_index(drop=True)], axis=1)
