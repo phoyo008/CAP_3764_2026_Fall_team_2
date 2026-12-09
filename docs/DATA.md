@@ -13,7 +13,7 @@ version is pinned in code and verified by checksum, so every clone works from th
 | Raw file | `Corporate_Financial_Risk_Assessment_Data.csv`, 5,000 rows x 20 columns |
 | Raw SHA-256 | `50eb99e2ccd3dbcd40ba8d26188c5b5d01941ae5c9c8ca4eb41cc9edaf39af6d` |
 | Cleaned file | `data/processed/cleaned_data.csv`, 3,575 rows x 20 columns |
-| Cleaned SHA-256 | `37e5509209d588901bbb758c0cd14aa879b5db5ade3db77609ee463d40de8025` (with the pinned env) |
+| Cleaned SHA-256 | `37e5509209d588901bbb758c0cd14aa879b5db5ade3db77609ee463d40de8025` (pinned env, LF line endings: macOS/Linux) |
 | License / terms | See the Kaggle dataset page |
 
 ## How the version is enforced
@@ -31,6 +31,16 @@ Check by hand at any time:
 shasum -a 256 data/raw/corporate-financial-risk-assessment-dataset/Corporate_Financial_Risk_Assessment_Data.csv
 shasum -a 256 data/processed/cleaned_data.csv
 ```
+
+**Windows:** the raw checksum is the same on every system. The cleaned file is not: pandas writes
+`\r\n` line endings there, so its hash differs (`3c64a799...` was observed) although the data is
+identical. Compare after normalising the line endings:
+
+```bash
+python -c "import hashlib, pathlib; print(hashlib.sha256(pathlib.Path('data/processed/cleaned_data.csv').read_bytes().replace(b'\r\n', b'\n')).hexdigest())"
+```
+
+That prints the value in the table on any system. Only the raw checksum is enforced in code.
 
 ## Moving to a new dataset version
 
