@@ -218,3 +218,58 @@ def test_api_validation_error_is_shown_not_crashed(api):
     at.button[0].click().run()
     assert not at.exception
     assert any("Revenue" in e.value for e in at.error)
+
+
+# ---------- follow-up from the review of PR #32 (issue #45) ----------
+
+def test_slider_default_keeps_a_threshold_of_zero(api):
+    _, replies = api
+    replies["get"] = FakeResponse(200, {**HEALTH_OK, "threshold": 0.0})
+    at = run_app()
+    assert not at.exception
+    assert at.sidebar.slider[0].value == 0.0
+
+
+def test_slider_defaults_to_half_when_threshold_is_unknown(api, monkeypatch):
+    def boom(*args, **kwargs):
+        raise requests.ConnectionError("refused")
+
+    monkeypatch.setattr(requests, "get", boom)
+    at = run_app()
+    assert at.sidebar.slider[0].value == 0.5
+
+
+def test_combine_results_puts_scores_next_to_the_input_columns():
+    inputs = pd.DataFrame({"Company_ID": [7, 8], "Revenue": [10.0, 20.0]})
+    predictions = [
+        {"Company_ID": 7, "row": 0, "risk_probability": 0.9, "risk_label": 1},
+        {"Company_ID": 8, "row": 1, "risk_probability": 0.1, "risk_label": 0},
+    ]
+    table = api_client.combine_results(inputs, predictions)
+    assert list(table.columns) == ["risk_probability", "risk_label", "Company_ID", "Revenue"]
+    assert table["Revenue"].tolist() == [10.0, 20.0]
+    assert table["risk_label"].tolist() == [1, 0]
+
+
+def test_combine_results_falls_back_to_predictions_when_rows_do_not_match():
+    inputs = pd.DataFrame({"Revenue": [10.0]})
+    predictions = [{"row": 0, "risk_probability": 0.9, "risk_label": 1},
+                   {"row": 1, "risk_probability": 0.1, "risk_label": 0}]
+    table = api_client.combine_results(inputs, predictions)
+    assert len(table) == 2 and "Revenue" not in table.columns
+    assert len(api_client.combine_results(None, predictions)) == 2
+
+
+def test_batch_results_table_shows_inputs_and_scores(api):
+    at = run_app()
+    at.session_state["batch_result"] = {
+        "n_rows": 2, "n_at_risk": 1,
+        "predictions": [{"row": 0, "risk_probability": 0.9, "risk_label": 1},
+                        {"row": 1, "risk_probability": 0.1, "risk_label": 0}],
+    }
+    at.session_state["batch_inputs"] = pd.DataFrame({"Revenue": [10.0, 20.0]})
+    at.run()
+    assert not at.exception
+    table = at.dataframe[0].value
+    assert list(table.columns) == ["risk_probability", "risk_label", "Revenue"]
+    assert [m.value for m in at.metric] == ["2", "1"]
