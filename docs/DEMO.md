@@ -5,8 +5,9 @@ Rehearse the whole guide once on the machine you will present from, **at least a
 
 > **Status:** the API (`src/risk_api/`), the Streamlit app (`app/`) and `train_final` are on `main`.
 > Lilly rehearsed sections 2 and 3 on Dec 9 and they worked as written. The expected numbers below were
-> reproduced on `main` after the final-model merge (#54). They hold only for that model: if `train_final`
-> or the cleaned data changes, rerun the rehearsal and update them; never type numbers from memory.
+> reproduced on `main` after the validation-threshold fix (#57), which moved the default cut-off from 0.54
+> to 0.12. They hold only for that model: if `train_final` or the cleaned data changes, rerun the rehearsal
+> and update them; never type numbers from memory.
 
 ## 0. What the demo shows (30 seconds of context)
 
@@ -56,6 +57,20 @@ Make the sample file for the batch part (Terminal 2 before starting Streamlit, o
 python scripts/make_sample_batch.py --rows 50 --with-id    # writes data/processed/sample_batch.csv
 ```
 
+### Live version (no setup)
+
+The same app and API also run on Render's free plan:
+
+- App: https://cap3764-team2-risk.onrender.com
+- API docs: https://cap3764-team2-risk-api.onrender.com/docs
+
+Open both about five minutes before presenting: free services sleep when idle and the first request can
+take about a minute. The app uses a private API inside its own service; the public API is a separate
+instance built from the same code. Before trusting the numbers in section 3 on the live version, open
+https://cap3764-team2-risk-api.onrender.com/health and check the threshold is about **0.12**. If it
+shows 0.54 the service is still on the older model and needs a redeploy from `main`; use the local run
+instead. The batch sample file still has to be made locally (command above) before uploading it.
+
 ## 3. Demo script (about 3 to 4 minutes)
 
 1. **Show the API is real (20 s).** Open http://localhost:8000/docs, expand `POST /predict`, point out the
@@ -80,16 +95,16 @@ python scripts/make_sample_batch.py --rows 50 --with-id    # writes data/process
    | Interest Rate | 2.07 | 5.78 |
    | Inflation Rate | 7.37 | 7.88 |
 
-   Expected at the default cut-off (0.54): Company A **86.1%**, flagged at risk; Company B **8.9%**, not
+   Expected at the default cut-off (0.12): Company A **86.1%**, flagged at risk; Company B **8.9%**, not
    flagged. **Change the sector to Technology for Company B.** The box stays on Energy after Company A, and
-   with Energy left selected B shows 11.9% instead. Honest framing: these two rows were picked because they
-   come out right; the model is weak (reduced-set test AP about 0.34 to 0.38 vs 0.16 for guessing) and at
-   this cut-off it misses most at-risk companies. Do **not** hide that; say "this is why it is a screening
-   aid, not a decision maker".
-3. **Cut-off (30 s).** Untick "Use the model's default cut-off" and move the slider down: more companies get
+   with Energy left selected B scores 11.9%, which is just above the cut-off and gets flagged. Honest
+   framing: these two rows were picked because they come out right; the model is weak (reduced-set test AP
+   about 0.34 to 0.38 vs 0.16 for guessing) and at this low cut-off most of the companies it flags are
+   false alarms. Do **not** hide that; say "this is why it is a screening aid, not a decision maker".
+3. **Cut-off (30 s).** Untick "Use the model's default cut-off" and move the slider up: fewer companies get
    flagged. Explain the trade-off: more flagged means more false alarms, fewer means more missed risk.
 4. **Batch (60 s).** **Batch (CSV)** tab, upload `data/processed/sample_batch.csv`, click **Score file**.
-   Show "Companies scored" (should be **50**), "Flagged as at risk" (should be **7**), the table, and click
+   Show "Companies scored" (should be **50**), "Flagged as at risk" (should be **25**), the table, and click
    **Download results (CSV)**.
 5. **Error handling (30 s, optional).** Upload an empty or wrong CSV: the app shows a readable message,
    not a crash.
@@ -114,13 +129,14 @@ starts a fake API whose scores are made up. Never present its numbers as results
 
 - *Why is the all-features model 100% and this one weak?* The label looks rule-generated from
   `Debt_Equity_Ratio` and `Cash_Flow`; trees just rediscover the rule (notebook 06).
-- *Why is recall low?* Class imbalance (about 16% at risk) and weak signal once the rule features are
-  removed; the cut-off can be lowered at the cost of more false alarms. At the default cut-off the final
-  model has test precision 0.48 and recall 0.22 (`models/metrics.json`).
+- *Why so many false alarms?* Class imbalance (about 16% at risk) and weak signal once the rule features
+  are removed. The cut-off that maximizes F1 on validation data is low (0.12), so the final model catches
+  most labeled-at-risk companies but flags many others: test precision 0.17, recall 0.69
+  (`models/metrics.json`). Raising the cut-off trades missed risk for fewer false alarms.
 - *Can it predict future distress?* No: one observation per company, no future outcome, so this is
   classification, not forecasting (see the executive summary limitations).
-- *How was the cut-off chosen?* From out-of-fold predictions on the training rows (5-fold cross-validation
-  inside `train_final`), never the test set. The test set was scored once, for the final model.
+- *How was the cut-off chosen?* On the validation split (20% of the data), by maximizing F1, never on the
+  test set. The model was then refit on train plus validation and the test set was scored once.
 - *Is the remaining signal real?* Mostly not: the label is "debt-to-equity above 2.5 or negative cash flow",
   and net income is a near copy of cash flow. Without those the models are close to guessing. That finding,
   not the score, is our main result.
