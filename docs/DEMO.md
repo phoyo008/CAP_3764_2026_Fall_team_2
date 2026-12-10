@@ -51,6 +51,7 @@ Open http://localhost:8000/health in a browser. You should see `"status": "ok"` 
 python -m streamlit run app/streamlit_app.py
 ```
 It opens http://localhost:8501. The sidebar should say **API is running**.
+The page menu at the top of the sidebar also has **Presentation**, the slide deck (same app, local or live).
 
 Make the sample file for the batch part (Terminal 2 before starting Streamlit, or a third tab):
 ```bash

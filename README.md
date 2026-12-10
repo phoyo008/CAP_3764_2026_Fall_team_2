@@ -27,6 +27,10 @@ with a company being labeled financially at risk, test whether a model can scree
 be explicit about how far the result can be trusted (the label turns out to be rule-generated,
 see *Modeling*).
 
+**Live demo (free hosting, the first load can take about a minute):**
+app and slides at <https://cap3764-team2-risk.onrender.com>, API docs at
+<https://cap3764-team2-risk-api.onrender.com/docs>.
+
 ## Setup
 
 Requires [conda](https://docs.conda.io/) (Miniconda or Anaconda) and a free
@@ -97,15 +101,19 @@ python scripts/make_sample_batch.py --rows 50 --with-id   # sample CSV for the a
 
 Start the services with `python -m ...` so they use the active environment. The full demo script and
 fixes for common problems are in [`docs/DEMO.md`](docs/DEMO.md); the interface between the model, API and
-app is in [`docs/DEPLOYMENT_CONTRACT.md`](docs/DEPLOYMENT_CONTRACT.md). A free hosted copy is described in
-[`deploy/RENDER.md`](deploy/RENDER.md).
+app is in [`docs/DEPLOYMENT_CONTRACT.md`](docs/DEPLOYMENT_CONTRACT.md).
+
+The app has a second page, **Presentation**, with the slide deck used in class (content in `app/deck/`).
+The same app and API are hosted on Render's free plan at the URLs at the top of this file; how those
+services are set up is in [`deploy/RENDER.md`](deploy/RENDER.md).
 
 ## Project Structure
 
-````
+```
 data/
 ├── raw/                          # untouched downloads (gitignored)
 └── processed/                    # cleaned datasets (gitignored)
+models/                           # model.pkl and metrics.json, written by train_final (gitignored)
 notebooks/
 ├── 00_data_cleaning.ipynb        # cleaning + missing-value strategy (Lilly)
 ├── 01_eda_numerical.ipynb        # numerical EDA (Helen)
@@ -113,10 +121,35 @@ notebooks/
 ├── 04_modeling.ipynb             # core models and evaluation (Pablo)
 ├── 05_feature_importance.ipynb   # (Helen)
 ├── 06_leakage_and_sensitivity.ipynb  # (Jorlfran)
-└── 07_tuning.ipynb               # (Lilly)
-reports/figures/                  # exported charts
-tests/                            # pytest tests for src/risk_data
-scripts/sync_skills.sh            # mirrors .agents/skills/ into .claude/skills/
+├── 07_tuning.ipynb               # (Lilly)
+└── 08_final_model.ipynb          # final model, validation threshold, single test evaluation (Helen)
+src/risk_data/
+├── collect.py                    # pinned, checksum-verified Kaggle download (Pablo)
+├── clean.py                      # dedup, dtype conversion, median fill (Lilly)
+├── modeling.py                   # train/validation/test split, pipelines, CV, threshold, metrics (Pablo)
+├── train_final.py                # trains and saves the deployed model (Helen)
+└── predict.py                    # loads the saved model, scores one company or a batch (Pablo)
+src/risk_api/
+└── main.py                       # FastAPI service: /health, /predict, /predict/batch (Jorlfran)
+app/
+├── streamlit_app.py              # Streamlit front end: single company and batch CSV (Lilly)
+├── api_client.py                 # the app's calls to the API (Lilly)
+├── pages/1_Presentation.py       # in-app slide deck page (Jorlfran)
+├── deck_loader.py                # reads the slide files (Jorlfran)
+└── deck/                         # slide content, one markdown file per presenter
+deploy/
+├── RENDER.md                     # how the free hosted copy is set up
+├── requirements.txt              # pinned dependencies for the hosted build
+└── start_service.py              # starts the API and the app in one hosted service
+scripts/
+├── make_sample_batch.py          # sample CSV for the app's Batch tab
+├── mock_api.py                   # fake API for front-end work only (scores are made up)
+└── sync_skills.sh                # mirrors .agents/skills/ into .claude/skills/
+reports/
+├── executive_summary.md          # executive summary (max 600 words)
+├── deck_technical.md             # source notes for the technical slides
+└── figures/                      # exported charts
+tests/                            # pytest tests for risk_data, the API, the app and the deck page
 docs/TEAM_WORKFLOW.md             # task assignments, feedback fixes, reviewers, timeline
 docs/MODELING_NOTES.md            # evaluation protocol, target-construction findings, notebook briefs
 docs/DATA.md                      # data card: pinned dataset version, checksums, lineage
@@ -125,13 +158,8 @@ docs/DEMO.md                      # live demo run guide
 .github/workflows/tests.yml       # runs pytest on every pull request
 AGENTS.md                         # rules for AI agents and teammates
 .agents/skills/                   # agent skills (Codex); mirrored in .claude/skills/ (Claude Code)
-src/risk_data/
-├── collect.py                    # pinned, checksum-verified Kaggle download (Pablo)
-├── clean.py                      # dedup, dtype conversion, median fill (Lilly)
-├── modeling.py                   # train/validation/test split, pipelines, CV, threshold, metrics (Pablo)
-└── predict.py                    # loads the saved model, scores one company or a batch (Pablo)
 environment-cap3764-final-project.yml  # pinned conda environment (cap3764-risk)
-pyproject.toml                    # makes src/risk_data installable (pip install -e .)
+pyproject.toml                    # makes src/risk_data and src/risk_api installable (pip install -e .)
 ```
 
 ## Data Collection & Cleaning
@@ -187,6 +215,7 @@ columns, and what is left once they are removed.
 | `05_feature_importance.ipynb` | Which features drive the gradient boosting model |
 | `06_leakage_and_sensitivity.ipynb` | Checks whether the label is reproduced by a simple rule (leakage) and how results change with the setup (sensitivity) |
 | `07_tuning.ipynb` | Cross-validated hyperparameter search |
+| `08_final_model.ipynb` | Final 14-feature model: threshold chosen on validation data, refit on train plus validation, test set scored once |
 
 Findings and briefs are in [`docs/MODELING_NOTES.md`](docs/MODELING_NOTES.md). The headline results
 are in the executive summary (`reports/executive_summary.md`).
@@ -219,6 +248,24 @@ Full details, review rotation and timeline: [`docs/TEAM_WORKFLOW.md`](docs/TEAM_
 | Helen    | `feature/feature-importance`     | `05_feature_importance.ipynb` |
 | Helen    | `docs/executive-summary`         | Executive summary (max 600 words) |
 
+### Third submission: deployment
+
+| Person   | Branch                     | Task |
+|----------|----------------------------|------|
+| Pablo    | `docs/deployment-contract` | `docs/DEPLOYMENT_CONTRACT.md` and the third-submission workflow |
+| Pablo    | `feature/predict-module`   | `predict.py`, tests, pinned deployment dependencies |
+| Pablo    | `chore/ci-docker`          | GitHub Actions test workflow and `docs/DEMO.md` |
+| Helen    | `feature/final-model`      | `train_final.py`, `08_final_model.ipynb`, tests |
+| Helen    | `docs/final-report`        | Executive summary update with figures |
+| Helen    | `chore/cloud-deploy`       | Free Render deployment files (`deploy/`) |
+| Jorlfran | `feature/fastapi-service`  | FastAPI service (`src/risk_api/`) and tests |
+| Jorlfran | `docs/deck-technical`, `feature/deck-page` | Technical deck sections and the in-app Presentation page |
+| Lilly    | `feature/streamlit-app`    | Streamlit app, sample batch script |
+| Lilly    | `docs/final-repo-check-3`  | Fresh-clone run, README and checklist update |
+
+The notebook fixes from the second-submission feedback (validation data instead of the test set) are
+listed per owner in [`docs/TEAM_WORKFLOW.md`](docs/TEAM_WORKFLOW.md).
+
 ### Working with AI agents
 
 Read [`AGENTS.md`](AGENTS.md) first. Run `/load-working` (Claude Code) or `$load-working` (Codex) to
@@ -234,7 +281,10 @@ done to verify, push, and prepare the PR.
 - [x] Numerical and categorical EDA with tables and visualizations
 - [x] Modeling, feature importance, leakage/sensitivity and tuning notebooks
 - [x] Fresh-clone reproducibility check (env, collect, clean, tests, every notebook)
-- [ ] Executive summary (`reports/executive_summary.md`, max 600 words)
-- [ ] Slide deck
+- [x] Final model with a validation-chosen threshold and a single test evaluation (`train_final.py`, notebook 08)
+- [x] FastAPI service and Streamlit app for single and batch predictions, with tests and CI
+- [x] Hosted demo on Render (URLs at the top of this file)
+- [x] Executive summary (`reports/executive_summary.md`, max 600 words)
+- [x] Slide deck (in the app's Presentation page; the file for Canvas is submitted separately)
 - [ ] 10-minute YouTube video: link — _TBD_
 - [ ] Peer-review forms (each member)
