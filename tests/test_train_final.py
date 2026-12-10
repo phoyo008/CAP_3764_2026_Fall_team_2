@@ -9,7 +9,6 @@ import pytest
 
 from risk_data import train_final
 
-
 FEATURES = train_final.FEATURES
 
 
@@ -42,24 +41,18 @@ def test_reduced_feature_schema_rejects_missing_contract_column(frame):
         train_final.split_final_features(frame.drop(columns="GDP_Growth_Rate"))
 
 
-def test_final_fit_selects_threshold_from_training_oof_and_evaluates_test_once(
-    frame, tmp_path, monkeypatch
-):
+def test_validation_selects_threshold_and_test_is_evaluated_once(frame, tmp_path, monkeypatch):
     model_path = tmp_path / "models" / "model.pkl"
     metrics_path = tmp_path / "models" / "metrics.json"
     monkeypatch.setattr(train_final, "MODEL_PATH", model_path)
     monkeypatch.setattr(train_final, "METRICS_PATH", metrics_path)
     monkeypatch.setattr(train_final, "load_model_data", lambda: frame)
 
-    calls = {"threshold": [], "evaluate": [], "cv": []}
+    calls = {"threshold": [], "evaluate": []}
 
-    def select_threshold(y_oof, proba_oof):
-        calls["threshold"].append((set(y_oof.index), len(proba_oof)))
+    def select_threshold(y_val, probabilities):
+        calls["threshold"].append((set(y_val.index), len(probabilities)))
         return 0.42
-
-    def cross_val_predict(model, X_train, y_train, cv, method):
-        calls["cv"].append((set(X_train.index), set(y_train.index), method, cv))
-        return np.column_stack([np.full(len(y_train), 0.6), np.full(len(y_train), 0.4)])
 
     def evaluate(model, X_eval, y_eval, threshold):
         calls["evaluate"].append((set(X_eval.index), set(y_eval.index), threshold))
@@ -67,32 +60,27 @@ def test_final_fit_selects_threshold_from_training_oof_and_evaluates_test_once(
 
     monkeypatch.setattr(train_final.m, "select_threshold", select_threshold)
     monkeypatch.setattr(train_final.m, "evaluate", evaluate)
-    monkeypatch.setattr(train_final, "cross_val_predict", cross_val_predict)
 
-    metrics, y_oof, probabilities_oof = train_final.fit_final_model()
+    metrics, y_val, validation_probabilities = train_final.fit_final_model()
 
-    assert len(calls["threshold"]) == 1
-    assert len(calls["evaluate"]) == 1
-    oof_rows = calls["threshold"][0][0]
-    train_rows = calls["cv"][0][0]
+    assert len(calls["threshold"]) == len(calls["evaluate"]) == 1
+    validation_rows = calls["threshold"][0][0]
     test_rows = calls["evaluate"][0][0]
-    assert oof_rows == train_rows == calls["cv"][0][1]
-    assert set(y_oof.index) == oof_rows
-    assert len(probabilities_oof) == len(y_oof)
-    assert calls["cv"][0][2] == "predict_proba"
-    assert oof_rows.isdisjoint(test_rows)
+    assert validation_rows == set(y_val.index)
+    assert len(validation_probabilities) == len(y_val)
+    assert validation_rows.isdisjoint(test_rows)
     assert calls["evaluate"][0][2] == metrics["threshold"] == 0.42
     assert 0 < metrics["threshold"] < 1
 
     saved_model = joblib.load(model_path)
     saved_metrics = json.loads(metrics_path.read_text())
-    probabilities = saved_model.predict_proba(
-        train_final.split_final_features(frame)[0].iloc[:3]
-    )
-    assert probabilities.shape == (3, 2)
+    X, _ = train_final.split_final_features(frame)
+    assert saved_model.predict_proba(X.iloc[:3]).shape == (3, 2)
     assert len(saved_metrics["features"]) == 14
     assert saved_metrics["features"] == FEATURES
     assert not set(train_final.LEAKAGE_COLUMNS) & set(saved_metrics["features"])
     assert saved_metrics["model"] == train_final.MODEL_NAME
+    assert saved_metrics["threshold_selection"] == "validation_max_f1"
     assert saved_metrics["test_metrics"]["f1"] == 0.44
+    assert saved_metrics["split_rows"] == {"train": 108, "validation": 36, "test": 36}
     assert metrics == saved_metrics
