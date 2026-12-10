@@ -73,7 +73,7 @@ jupyter lab                       # 4. open the notebooks with the "Python (cap3
 
 Data files are gitignored, so steps 1-2 must be run once on each machine.
 
-Run the notebooks in numeric order (00, 01, 02, 04, 05, 06, 07). There is no `03`: the
+Run the notebooks in numeric order (00, 01, 02, 04, 05, 06, 07, 08). There is no `03`: the
 numbers follow the lifecycle stages and modeling starts at 04. Every notebook loads data
 through `risk_data`, so they only need `data/raw/` and `data/processed/` from steps 1-2.
 To execute them all without opening JupyterLab (from the project root):
@@ -82,9 +82,27 @@ To execute them all without opening JupyterLab (from the project root):
 jupyter nbconvert --to notebook --execute --inplace notebooks/*.ipynb
 ```
 
+## Run the Deployed Demo
+
+The final model is served by a FastAPI service, and a Streamlit app is the front end. Run from the
+project root inside the `cap3764-risk` environment, after the two data steps above. The model file is
+generated locally and is not committed.
+
+```bash
+python -m risk_data.train_final                    # 1. train the final model -> models/model.pkl, models/metrics.json
+python -m uvicorn risk_api.main:app --port 8000    # 2. terminal 1: the API; check http://localhost:8000/health
+python -m streamlit run app/streamlit_app.py       # 3. terminal 2: the app at http://localhost:8501
+python scripts/make_sample_batch.py --rows 50 --with-id   # sample CSV for the app's Batch tab
+```
+
+Start the services with `python -m ...` so they use the active environment. The full demo script and
+fixes for common problems are in [`docs/DEMO.md`](docs/DEMO.md); the interface between the model, API and
+app is in [`docs/DEPLOYMENT_CONTRACT.md`](docs/DEPLOYMENT_CONTRACT.md). A free hosted copy is described in
+[`deploy/RENDER.md`](deploy/RENDER.md).
+
 ## Project Structure
 
-```
+````
 data/
 ├── raw/                          # untouched downloads (gitignored)
 └── processed/                    # cleaned datasets (gitignored)
