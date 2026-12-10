@@ -126,6 +126,26 @@ def test_page_renders_first_slide_without_exception():
     assert any("Slide 1 of" in c.value for c in at.caption)
 
 
+def test_slide_body_is_plain_markdown_list_inside_styled_container():
+    at = run_page(slide="5")
+    assert not at.exception
+    slides, _ = deck_loader.load_deck(ROOT / "app" / "deck")
+    expected = deck_loader.bullets_markdown(slides[4].bullets)
+
+    # The bullets sit alone in the keyed container that the font-size CSS targets.
+    containers = [b for b in at.main if type(b).__name__ == "Block" and b.proto.id.endswith("slide_body")]
+    assert len(containers) == 1
+    (body,) = containers[0].children.values()
+    assert type(body).__name__ == "Markdown"
+    assert body.value == expected
+    assert not body.allow_html and "<" not in body.value
+    assert len(body.value.splitlines()) == len(slides[4].bullets)
+    assert all(line.startswith("- ") for line in body.value.splitlines())
+
+    css = next(m.value for m in at.markdown if "<style>" in m.value)
+    assert ".st-key-slide_body li" in css and "font-size: 1.45rem" in css
+
+
 def test_next_button_and_query_param_move_the_slide():
     at = run_page(slide="3")
     assert not at.exception

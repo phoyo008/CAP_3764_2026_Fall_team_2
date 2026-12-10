@@ -128,6 +128,11 @@ def load_deck(deck_dir: Path, sections=SECTIONS):
     return slides, problems
 
 
+def bullets_markdown(bullets) -> str:
+    """The slide body as a plain Markdown list (no HTML), one '- ' line per bullet."""
+    return "\n".join(f"- {bullet}" for bullet in bullets)
+
+
 def resolve_figure(figure: str, root: Path):
     """Path of a figure relative to the repo root, or None if it points outside the repo."""
     root = Path(root).resolve()

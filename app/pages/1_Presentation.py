@@ -22,9 +22,12 @@ ACCENT = "#1f4e79"  # the one accent colour: dark blue stays readable on a washe
 DEMO_SECTION = deck_loader.SECTIONS[-1].label
 
 st.set_page_config(page_title="Presentation: corporate financial risk", layout="wide")
+SLIDE_BODY_KEY = "slide_body"
 # Only to make bullets readable from the back of the room; no custom fonts or colours beyond the accent.
+# A keyed container gets the CSS class st-key-<key>, so the bullets stay plain Markdown.
 st.markdown(
-    "<style>.slide-body li, .slide-body p {font-size: 1.45rem; line-height: 1.6;}</style>",
+    f"<style>.st-key-{SLIDE_BODY_KEY} li, .st-key-{SLIDE_BODY_KEY} p "
+    "{font-size: 1.45rem; line-height: 1.6;}</style>",
     unsafe_allow_html=True,
 )
 
@@ -74,8 +77,9 @@ st.markdown(
 st.title(slide.title)
 
 if slide.bullets:
-    body = "\n".join(f"- {bullet}" for bullet in slide.bullets)
-    st.markdown(f"<div class='slide-body'>\n\n{body}\n\n</div>", unsafe_allow_html=True)
+    # Plain Markdown (no raw HTML wrapper), so the bullets render as a real list.
+    with st.container(key=SLIDE_BODY_KEY):
+        st.markdown(deck_loader.bullets_markdown(slide.bullets))
 
 if slide.figure:
     path = deck_loader.resolve_figure(slide.figure, ROOT)
