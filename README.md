@@ -2,8 +2,8 @@
 
 Final project for CAP 3764, Fall 2026. The repo covers the full data science lifecycle:
 data collection, cleaning, numerical and categorical EDA, classification modeling with
-feature importance, leakage/sensitivity checks and hyperparameter tuning, and an executive
-summary.
+feature importance, leakage/sensitivity checks and hyperparameter tuning, an executive
+summary, and deployment of the final model behind a FastAPI service with a Streamlit front end.
 
 **Dataset:** [Corporate Financial Risk Assessment Dataset](https://www.kaggle.com/datasets/zoya77/corporate-financial-risk-assessment-dataset)
 (Kaggle) — 5,000 company records (3,575 after cleaning), 20 columns covering financial figures
@@ -14,7 +14,7 @@ Inflation_Rate), Industry_Sector, and a binary Financial_Risk_Label.
 
 | Item | Detail |
 |------|--------|
-| Source | Kaggle — `zoya77/corporate-financial-risk-assessment-dataset` |
+| Source | Kaggle — `zoya77/corporate-financial-risk-assessment-dataset`, **version 1**, SHA-256 verified on download ([data card](docs/DATA.md)) |
 | Raw size | 5,000 rows x 20 columns |
 | Time span | 2015-03-31 to 2024-12-31 (`Date`) |
 | Numerical variables | Total_Assets, Total_Liabilities, Current_Assets, Current_Liabilities, Net_Income, Revenue, Operating_Income, Cash_Flow, Debt_Equity_Ratio, Return_on_Assets, Working_Capital_Ratio, Stock_Price_Close, Volatility_Index, GDP_Growth_Rate, Interest_Rate, Inflation_Rate |
@@ -23,7 +23,9 @@ Inflation_Rate), Industry_Sector, and a binary Financial_Risk_Label.
 | Class balance | ~16.1% at risk, ~83.9% not at risk |
 
 **Project goal:** understand which financial and macroeconomic characteristics are associated
-with a company being labeled financially at risk, as groundwork for the modeling stage.
+with a company being labeled financially at risk, test whether a model can screen for it, and
+be explicit about how far the result can be trusted (the label turns out to be rule-generated,
+see *Modeling*).
 
 ## Setup
 
@@ -50,15 +52,20 @@ In JupyterLab, select the **Python (cap3764-risk)** kernel for every notebook.
 The `data/` folders are empty on `main` on purpose: the dataset belongs to Kaggle and is
 gitignored. Recreate it with the two scripts below (see *Reproduce the Analysis*). They
 download the CSV to `data/raw/` and write the cleaned file to `data/processed/cleaned_data.csv`.
-Manual alternative: download the dataset from the Kaggle link above and unzip the CSV
-anywhere under `data/raw/`.
+Manual alternative: download **version 1** of the dataset from the Kaggle link above and unzip
+the CSV into `data/raw/corporate-financial-risk-assessment-dataset/`.
+
+**Dataset versioning.** `collect.py` requests a pinned Kaggle version (not "latest") and stops
+if the file's SHA-256 does not match the value stored in the code, so every clone analyses the
+same bytes. Version, checksums, lineage and how to move to a new version are in
+[`docs/DATA.md`](docs/DATA.md).
 
 ## Reproduce the Analysis
 
 Run from the project root inside the `cap3764-risk` environment:
 
 ```bash
-python src/risk_data/collect.py   # 1. download raw data from Kaggle -> data/raw/
+python src/risk_data/collect.py   # 1. download pinned dataset version, verify checksum -> data/raw/
 python src/risk_data/clean.py     # 2. clean -> data/processed/cleaned_data.csv
 python -m pytest -q               # 3. run the tests for src/risk_data
 jupyter lab                       # 4. open the notebooks with the "Python (cap3764-risk)" kernel
@@ -92,21 +99,27 @@ notebooks/
 reports/figures/                  # exported charts
 tests/                            # pytest tests for src/risk_data
 scripts/sync_skills.sh            # mirrors .agents/skills/ into .claude/skills/
-docs/TEAM_WORKFLOW.md             # task assignments, reviewers, timeline
-docs/MODELING_NOTES.md            # modeling findings and notebook briefs
+docs/TEAM_WORKFLOW.md             # task assignments, feedback fixes, reviewers, timeline
+docs/MODELING_NOTES.md            # evaluation protocol, target-construction findings, notebook briefs
+docs/DATA.md                      # data card: pinned dataset version, checksums, lineage
+docs/DEPLOYMENT_CONTRACT.md       # interface between model files, predict module, API and app
+docs/DEMO.md                      # live demo run guide
+.github/workflows/tests.yml       # runs pytest on every pull request
 AGENTS.md                         # rules for AI agents and teammates
 .agents/skills/                   # agent skills (Codex); mirrored in .claude/skills/ (Claude Code)
 src/risk_data/
-├── collect.py                    # Kaggle download via kagglehub (Pablo)
+├── collect.py                    # pinned, checksum-verified Kaggle download (Pablo)
 ├── clean.py                      # dedup, dtype conversion, median fill (Lilly)
-└── modeling.py                   # split, pipelines, CV, metrics (Pablo)
+├── modeling.py                   # train/validation/test split, pipelines, CV, threshold, metrics (Pablo)
+└── predict.py                    # loads the saved model, scores one company or a batch (Pablo)
 environment-cap3764-final-project.yml  # pinned conda environment (cap3764-risk)
 pyproject.toml                    # makes src/risk_data installable (pip install -e .)
 ```
 
 ## Data Collection & Cleaning
 
-- `collect.py` automates the download with `kagglehub` and copies the CSV into `data/raw/`.
+- `collect.py` downloads the pinned dataset version with `kagglehub`, copies the CSV into
+  `data/raw/` and verifies its SHA-256 checksum.
 - `clean.py` reports missing values (none found), drops duplicate `Company_ID`/`Date`
   rows (**1,425 removed, 5,000 -> 3,575**), converts `Date` to datetime and
   `Industry_Sector`/`Financial_Risk_Label` to categorical, fills any numeric gaps with the
@@ -134,13 +147,25 @@ Preliminary insights:
 ## Modeling
 
 Shared code lives in `src/risk_data/modeling.py` (stratified split, preprocessing fitted on
-the training set only, cross-validation, metrics), so every modeling notebook uses the same
-split and pipelines. Because only ~16% of rows are at risk, results are reported as
-precision, recall, F1, ROC-AUC and PR-AUC, not accuracy alone.
+the training set only, cross-validation, threshold selection, metrics), so every modeling
+notebook uses the same split and pipelines. Because only ~16% of rows are at risk, results are
+reported as precision, recall, F1, ROC-AUC and PR-AUC, not accuracy alone.
+
+**Evaluation protocol.** The data is split 60/20/20 into train, validation and test
+(`make_train_val_test_split`, seed 42). Models are fitted and cross-validated on train;
+models, feature sets and the classification threshold are compared and chosen on validation;
+the test set is scored **once**, for the final model only. This replaces the second-submission
+setup, where several notebooks scored on the test set. Details and the per-notebook status:
+[`docs/MODELING_NOTES.md`](docs/MODELING_NOTES.md).
+
+**Main finding.** `Financial_Risk_Label` is reproduced almost exactly by a rule on
+`Debt_Equity_Ratio` and `Cash_Flow`, so near-perfect scores with all features are not
+predictive performance. Notebook 06 and `docs/MODELING_NOTES.md` document the rule, its proxy
+columns, and what is left once they are removed.
 
 | Notebook | What it does |
 |----------|--------------|
-| `04_modeling.ipynb` | Baseline and core classifiers, test-set metrics, ROC/PR curves |
+| `04_modeling.ipynb` | Baseline and core classifiers, cross-validation, validation metrics and ROC/PR curves, threshold chosen on validation data |
 | `05_feature_importance.ipynb` | Which features drive the gradient boosting model |
 | `06_leakage_and_sensitivity.ipynb` | Checks whether the label is reproduced by a simple rule (leakage) and how results change with the setup (sensitivity) |
 | `07_tuning.ipynb` | Cross-validated hyperparameter search |
