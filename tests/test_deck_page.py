@@ -132,10 +132,36 @@ def test_next_button_and_query_param_move_the_slide():
     assert any("Slide 3 of" in c.value for c in at.caption)
     at.button(key="next").click().run()
     assert any("Slide 4 of" in c.value for c in at.caption)
-    assert at.query_params["slide"] == ["4"]
+    assert at.query_params["slide"] == "4"
 
 
-def test_last_slide_renders_the_live_demo_hand_off():
+def test_out_of_range_param_opens_last_slide_with_live_demo_link():
     at = run_page(slide="999")
     assert not at.exception
-    assert any("Last slide" not in c.value and "of" in c.value for c in at.caption)
+    caption = next(c.value for c in at.caption if "Slide" in c.value)
+    number, total = caption.removeprefix("Slide ").split(" of ")
+    assert number == total
+    # Run on its own the page has no page registry, so the link falls back to plain markdown.
+    assert any("Open the live demo" in m.value for m in at.markdown)
+    assert at.button(key="next").disabled
+
+
+def test_speaker_notes_are_hidden_until_toggled():
+    at = run_page(slide="5")
+    assert not any(c.value == "Speaker notes" for c in at.caption)
+    at.sidebar.toggle[0].set_value(True).run()
+    assert any(c.value == "Speaker notes" for c in at.caption)
+
+
+def test_missing_figure_shows_warning_not_traceback(tmp_path, monkeypatch):
+    deck = tmp_path / "deck"
+    deck.mkdir()
+    (deck / "02_technical.md").write_text("# Lost\nfigure: reports/figures/does_not_exist.png\n")
+    # The page imports the same deck_loader module object, so point it at the broken deck.
+    real_load_deck = deck_loader.load_deck
+    monkeypatch.setattr(deck_loader, "load_deck", lambda _dir: real_load_deck(deck))
+    at = run_page()
+    assert not at.exception
+    warnings = [w.value for w in at.warning]
+    assert any("does_not_exist.png" in w for w in warnings)
+    assert any("01_problem_data.md" in w for w in warnings)  # missing files are reported too
