@@ -3,10 +3,10 @@
 For whoever runs the demo. You do not need to understand the code: follow the steps in order.
 Rehearse the whole guide once on the machine you will present from, **at least a day before**.
 
-> **Status:** the commands below match `docs/DEPLOYMENT_CONTRACT.md`. The API (`src/risk_api/`),
-> the Streamlit app (`app/`) and `train_final` were not on `main` when this was written. Before the
-> rehearsal, check that they are merged (`git log --oneline main`) and fix any command that changed.
-> Lines marked **TO FILL** need the real output from your rehearsal; never type numbers from memory.
+> **Status:** the API (`src/risk_api/`), the Streamlit app (`app/`) and `train_final` are on `main`.
+> Lilly rehearsed sections 2 and 3 on Dec 9 and they worked as written. The expected numbers below were
+> reproduced on `main` after the final-model merge (#54). They hold only for that model: if `train_final`
+> or the cleaned data changes, rerun the rehearsal and update them; never type numbers from memory.
 
 ## 0. What the demo shows (30 seconds of context)
 
@@ -34,16 +34,20 @@ If `train_final` fails, stop and message Helen (she owns it); do not edit the co
 
 ## 2. Start the demo (two terminals, both in the repo root, both with `conda activate cap3764-risk`)
 
+Start both with `python -m ...`, not the bare `uvicorn` / `streamlit` commands. The bare commands can
+pick up a different Python installed on the machine (older scikit-learn, version warning when the model
+loads); `python -m` always uses the active conda env.
+
 **Terminal 1: API**
 ```bash
-uvicorn risk_api.main:app --port 8000
+python -m uvicorn risk_api.main:app --port 8000
 ```
 Open http://localhost:8000/health in a browser. You should see `"status": "ok"` and
 `"model_loaded": true`. If `model_loaded` is false or you get 503, the model files are missing: redo step 1.
 
 **Terminal 2: web app**
 ```bash
-streamlit run app/streamlit_app.py
+python -m streamlit run app/streamlit_app.py
 ```
 It opens http://localhost:8501. The sidebar should say **API is running**.
 
@@ -76,13 +80,16 @@ python scripts/make_sample_batch.py --rows 50 --with-id    # writes data/process
    | Interest Rate | 2.07 | 5.78 |
    | Inflation Rate | 7.37 | 7.88 |
 
-   Expected: **TO FILL** (risk score and flag for A and B after the rehearsal). Honest framing: the model
-   is weak (reduced-set test AP about 0.34 to 0.38 vs 0.16 for guessing), so it may not flag Company A.
-   Do **not** hide that; say "this is why it is a screening aid, not a decision maker".
+   Expected at the default cut-off (0.54): Company A **86.1%**, flagged at risk; Company B **8.9%**, not
+   flagged. **Change the sector to Technology for Company B.** The box stays on Energy after Company A, and
+   with Energy left selected B shows 11.9% instead. Honest framing: these two rows were picked because they
+   come out right; the model is weak (reduced-set test AP about 0.34 to 0.38 vs 0.16 for guessing) and at
+   this cut-off it misses most at-risk companies. Do **not** hide that; say "this is why it is a screening
+   aid, not a decision maker".
 3. **Cut-off (30 s).** Untick "Use the model's default cut-off" and move the slider down: more companies get
    flagged. Explain the trade-off: more flagged means more false alarms, fewer means more missed risk.
 4. **Batch (60 s).** **Batch (CSV)** tab, upload `data/processed/sample_batch.csv`, click **Score file**.
-   Show "Companies scored" (should be **50**), "Flagged as at risk" (**TO FILL**), the table, and click
+   Show "Companies scored" (should be **50**), "Flagged as at risk" (should be **7**), the table, and click
    **Download results (CSV)**.
 5. **Error handling (30 s, optional).** Upload an empty or wrong CSV: the app shows a readable message,
    not a crash.
@@ -92,10 +99,11 @@ python scripts/make_sample_batch.py --rows 50 --with-id    # writes data/process
 
 | Symptom | Fix |
 |---------|-----|
-| App says "Cannot reach the risk API" | Terminal 1 is not running, or wrong port. Restart `uvicorn ...`; if the API is elsewhere set `RISK_API_URL` before `streamlit run` |
+| App says "Cannot reach the risk API" | Terminal 1 is not running, or wrong port. Restart `python -m uvicorn ...`; if the API is elsewhere set `RISK_API_URL` before `python -m streamlit run` |
+| scikit-learn version warning when the API starts | A different Python is running it. Stop it, `conda activate cap3764-risk`, start it with `python -m uvicorn ...` |
 | `/health` returns 503 or `model_loaded: false` | `models/` is empty: run `python -m risk_data.train_final` |
 | `ModuleNotFoundError: fastapi` / `streamlit` | Env is stale: `conda env update -f environment-cap3764-final-project.yml --prune` |
-| Port already in use | Add `--port 8001` to uvicorn and set `RISK_API_URL=http://localhost:8001` |
+| Port already in use | Use `--port 8001` in the uvicorn command and set `RISK_API_URL=http://localhost:8001` |
 | Batch upload rejected | The CSV is missing a column. Regenerate it with `make_sample_batch.py` |
 | Nothing works 10 minutes before | Use the **fallback**: show a pre-recorded screen capture (record one during the rehearsal) and the API `/docs` page |
 
@@ -107,11 +115,12 @@ starts a fake API whose scores are made up. Never present its numbers as results
 - *Why is the all-features model 100% and this one weak?* The label looks rule-generated from
   `Debt_Equity_Ratio` and `Cash_Flow`; trees just rediscover the rule (notebook 06).
 - *Why is recall low?* Class imbalance (about 16% at risk) and weak signal once the rule features are
-  removed; the cut-off can be lowered at the cost of more false alarms.
+  removed; the cut-off can be lowered at the cost of more false alarms. At the default cut-off the final
+  model has test precision 0.48 and recall 0.22 (`models/metrics.json`).
 - *Can it predict future distress?* No: one observation per company, no future outcome, so this is
   classification, not forecasting (see the executive summary limitations).
-- *How was the cut-off chosen?* On the validation split (20% of the data), never the test set. The test
-  set was scored once, for the final model.
+- *How was the cut-off chosen?* From out-of-fold predictions on the training rows (5-fold cross-validation
+  inside `train_final`), never the test set. The test set was scored once, for the final model.
 - *Is the remaining signal real?* Mostly not: the label is "debt-to-equity above 2.5 or negative cash flow",
   and net income is a near copy of cash flow. Without those the models are close to guessing. That finding,
   not the score, is our main result.
