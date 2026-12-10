@@ -1,0 +1,31 @@
+name: tests
+
+# Runs the unit tests in the pinned conda environment on every pull request and on main,
+# so a PR cannot merge with a broken risk_data package. No data or model files are needed:
+# the tests build small synthetic frames (the raw-data checksum test skips itself).
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash -el {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: conda-incubator/setup-miniconda@v3
+        with:
+          environment-file: environment-cap3764-final-project.yml
+          activate-environment: cap3764-risk
+          miniforge-version: latest
+          conda-remove-defaults: true
+      - name: Run tests
+        run: python -m pytest -q
