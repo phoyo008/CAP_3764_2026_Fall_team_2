@@ -1,0 +1,13 @@
+# Runtime/build dependencies pinned to environment-cap3764-final-project.yml.
+numpy==2.4.6
+pandas==3.0.6
+scipy==1.17.1
+scikit-learn==1.9.1
+kagglehub==1.0.2
+joblib==1.6.0
+fastapi==0.165.2
+uvicorn==0.55.0
+python-multipart==0.0.34
+pydantic==2.14.4
+requests==2.34.2
+streamlit==1.68.0
