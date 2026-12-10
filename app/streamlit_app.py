@@ -55,7 +55,7 @@ except api.ApiError as error:
 use_default = st.sidebar.checkbox(
     "Use the model's default cut-off" + (f" ({model_threshold:.2f})" if model_threshold is not None else ""),
     value=True,
-    help="The default cut-off was chosen from training data only.",
+    help="The default cut-off was chosen on validation data, never the test set.",
 )
 slider_value = st.sidebar.slider(
     "Cut-off for flagging a company", 0.0, 1.0, 0.5 if model_threshold is None else float(model_threshold), 0.01,
