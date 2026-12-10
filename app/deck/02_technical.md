@@ -29,21 +29,23 @@ Source: 06_leakage_and_sensitivity.ipynb §2, §3 (tree), §4 (proxy check), §5
 # Without the rule inputs, what is left is mostly the rule
 - Reduced models (14 inputs): validation **PR-AUC 0.288 to 0.375** vs **0.161** for guessing; at the default cut-off the tree models catch about 1 in 5 at-risk companies
 - Tuning helped modestly: gradient boosting validation PR-AUC **0.3513 → 0.3786**, and part of the gain may be chance
-- But net income is a copy of cash flow (correlation **0.999999**): the model flags every at-risk company with negative cash flow and scores debt-rule ones like safe ones (**0.133** vs **0.137**)
-- Drop those copies too (12 inputs) → CV PR-AUC **0.201 to 0.251**, close to guessing
+- But net income is a near-copy of cash flow (correlation **0.999999**): in out-of-fold predictions on the training rows, the model flags every at-risk company with negative cash flow and scores debt-rule ones like safe ones (**0.133** vs **0.137**)
+- Drop those near-copies too (12 inputs) → CV PR-AUC **0.201 to 0.251**, close to guessing
 figure: reports/figures/leakage_sensitivity_pr_auc.png | PR-AUC as leakage columns are dropped (06_leakage_and_sensitivity)
 notes:
 Once the three rule inputs are gone, validation PR-AUC drops from 1.000 to 0.288 to 0.375, and recall at the
 0.5 cut-off is 0.183 to 0.200 for the tree models. But the reduced set still contains net income and return on
-assets, which are copies of cash flow. The reduced model gives at-risk companies with negative cash flow a
+assets, which are near-copies of cash flow (correlation 0.999999; signs differ in only 3 rows). In out-of-fold
+predictions on the training rows (not validation or test performance), the reduced model gives at-risk
+companies with negative cash flow a
 mean probability of 0.985 and flags all of them; companies at risk only through the debt rule get 0.133, the
 same as safe companies (0.137). So most of the remaining score is the cash-flow half of the rule.
 Tuning (learning_rate 0.1, max_depth 2, max_iter 200) raised validation PR-AUC from 0.3513 to 0.3786; the
 deployed model uses the default settings (train_final.py). The deployed app uses these same 14 inputs, so
 every score it shows carries this limit. Keeping 14 or moving to 12 inputs is open team decision #48.
 
-Source: 06_leakage_and_sensitivity.ipynb §5 (validation metrics), §7.2 (copies), §7.3 (12-input CV),
-§7.4 (who is flagged); 07_tuning.ipynb §4 and §5 (after #62); src/risk_data/train_final.py.
+Source: 06_leakage_and_sensitivity.ipynb §5 (validation metrics), §7.2 (near-copies), §7.3 (12-input CV),
+§7.4 (who is flagged, out-of-fold on training rows); 07_tuning.ipynb §4 and §5 (after #62); src/risk_data/train_final.py.
 ---
 # What this means
 - **A screening aid, not a credit decision:** use scores only to prioritise further review
