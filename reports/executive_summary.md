@@ -1,40 +1,31 @@
 # Executive Summary Report
 
 Team Number: 2
-Date: November 15, 2026
+Date: December 10, 2026
 Subject: Corporate Financial Risk Assessment
 
 ## Project Goal
 
-Our goal was to compare financial risk classification models and identify the inputs they rely on. Risk screening could help lenders prioritize further review, but these results do not show that the models can predict future financial distress.
+We examined whether company financial indicators can distinguish records labeled at risk in the Corporate Financial Risk Assessment dataset. The model is a screening aid for further review; it is not validated to predict future default and must not be used by itself to approve or deny credit.
 
-## Major Findings
+## Data and Major Findings
 
-We removed 1,425 exact duplicates from 5,000 records, leaving 3,575 companies with no missing values. Of these companies, 575 (16.08%) were labeled at risk. Because this group was relatively small, we focused on precision, recall, and average precision (AP) rather than accuracy alone.
+The Kaggle dataset contains 5,000 records. The cleaning workflow removed 1,425 exact duplicates and retained 3,575 company records with no missing values; 575 (16.08%) carry the at-risk label. The records cover 40 quarter ends from 2015 through 2024, with one observation per company.
 
-Table 1. Test Results Using the Reduced Feature Set
+Notebook 06 found strong evidence that the label is rule-like: a depth-2 tree using debt-to-equity ratio and cash flow reproduced the labels, and the ratio derived from liabilities and assets had a Spearman correlation of 1.000 with debt-to-equity ratio. The dataset documentation does not confirm the label-generation process, so these findings indicate possible target leakage rather than establish how the labels were created. We excluded Debt_Equity_Ratio, Cash_Flow, and Total_Liabilities from the final 14-feature model.
 
-| Model | ROC-AUC | Test AP | Recall |
-|---|---:|---:|---:|
-| Logistic | 0.633 | 0.342 | 0.522 |
-| Random forest | 0.607 | 0.369 | 0.200 |
-| Grad. boosting | 0.607 | 0.378 | 0.226 |
+On five-fold stratified cross-validation using training data, gradient boosting had mean average precision (AP) of 0.410, compared with 0.323 for logistic regression and 0.161 for the no-skill baseline. We selected gradient boosting for the reduced-feature model. The classification threshold was chosen by maximizing F1 on the validation split only (threshold 0.117). After selection, we refit on train plus validation and evaluated the test split once. Test results were precision 0.171, recall 0.687, F1 0.274, ROC-AUC 0.607, and AP 0.378. The low precision means many flagged records are false alarms; these metrics describe agreement with the dataset label, not real-world default risk.
 
-With all features, random forest and gradient boosting achieved test AP of 1.000. However, a simple debt-to-equity and cash flow rule reproduced every test label, suggesting the models learned the labeling process. These scores do not establish real-world predictive performance.
+## Recommendations
 
-After removing debt-to-equity ratio, cash flow, and total liabilities, gradient boosting had the highest reduced-set AP (0.378), versus a 0.161 baseline. Net income became its most important input. Its 22.6% recall means it missed nearly four out of five at-risk test companies, making it unsuitable for stand-alone screening at the default threshold.
+1. Confirm the label definition and obtain independently verified future outcomes before claiming predictive value.
+2. Record the Kaggle source/version, retrieval date, and a checksum for each downloaded dataset; retain the reproducible collect and clean steps.
+3. Set any operational threshold from documented costs of missed risk and false alarms, and require human review. Do not base lending decisions on this prototype.
 
-## Recommendations for Action
+## Analytical Overview and Limitations
 
-1. Collect independently verified financial outcomes and test the reduced models on those records. Do not use the current scores alone to approve or deny credit.
-2. Confirm how the risk labels were defined and whether the inputs would be available before the outcome being predicted.
-3. Select a classification threshold based on the costs of missed risk and false alarms. Use training data for this decision to avoid repeatedly adjusting the model based on test results.
-4. Use these findings to guide further research. The models need stronger validation before they can support lending or investment decisions.
+We used a stratified 60/20/20 train/validation/test split with random state 42. Cross-validation guided model choice, validation selected the threshold, and the test set was reserved for one final evaluation. Earlier notebooks repeatedly inspected the former test split, so the final results remain exploratory and are not a fully independent estimate. One record per company, no stated forecasting horizon, possible proxies for excluded leakage variables, and an unconfirmed label-generation method limit conclusions. Independent time-based validation is needed before deployment for consequential decisions.
 
-## Analytical Overview
+## Deployment
 
-We used a stratified 80/20 split with a fixed random seed: 2,860 training records and 715 test records, including 115 at-risk test companies. We compared a baseline model, logistic regression, random forest, and gradient boosting. During five-fold cross-validation, preprocessing was fitted using only the training data in each fold. Feature importance measured the decrease in AP after shuffling an input. Tuning used training data only. Test AP for logistic regression was essentially unchanged (0.3415 to 0.3416); gradient boosting was unchanged. This search found no meaningful improvement.
-
-## Risks/Limitations
-
-Feature importance shows model reliance, not causes of financial distress. Other inputs may still contain information related to the removed features. Each company has one observation, with dates spanning 40 quarter ends from 2015 to 2024. The dataset lacks company histories and a future outcome for time series forecasting. Reusing the test set limits independent validation. The origin of the labels remains unconfirmed, and performance on independent real-world data has not been established.
+The team deployed a FastAPI service with a Streamlit interface for individual and batch screening. The public app is available at [https://cap3764-team2-risk.onrender.com/](https://cap3764-team2-risk.onrender.com/). The deployment demonstrates the workflow; it does not change the model's limitations or make its scores validated credit predictions.
