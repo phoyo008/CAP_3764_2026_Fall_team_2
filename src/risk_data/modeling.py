@@ -4,10 +4,15 @@ Owner: Pablo (feature/modeling)
 
 All preprocessing lives inside sklearn Pipelines, so scaling and encoding are fit on
 training data only (no leakage), including inside each cross-validation fold.
+
+Evaluation protocol (see docs/MODELING_NOTES.md): models are compared, tuned and given a
+classification threshold using cross-validation on the training part and the validation
+part. The test part is scored once, for the final model only.
 """
 
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 from sklearn.compose import ColumnTransformer
 from sklearn.dummy import DummyClassifier
@@ -17,6 +22,7 @@ from sklearn.metrics import (
     average_precision_score,
     f1_score,
     make_scorer,
+    precision_recall_curve,
     precision_score,
     recall_score,
     roc_auc_score,
@@ -31,6 +37,8 @@ IDENTIFIER_COLUMNS = ["Company_ID", "Date"]
 CATEGORICAL_COLUMNS = ["Industry_Sector"]
 RANDOM_STATE = 42
 TEST_SIZE = 0.2
+VALIDATION_SIZE = 0.25  # share of the non-test rows, so the result is 60/20/20 overall
+DEFAULT_THRESHOLD = 0.5
 CV_SPLITS = 5
 CV_SCORING = {
     "roc_auc": "roc_auc",
@@ -62,6 +70,26 @@ def make_train_test_split(
 ):
     """Stratified train/test split so both parts keep the ~16% at-risk rate."""
     return train_test_split(X, y, test_size=test_size, stratify=y, random_state=random_state)
+
+
+def make_train_val_test_split(
+    X: pd.DataFrame,
+    y: pd.Series,
+    test_size: float = TEST_SIZE,
+    val_size: float = VALIDATION_SIZE,
+    random_state: int = RANDOM_STATE,
+):
+    """Stratified train/validation/test split (60/20/20 by default).
+
+    Returns ``X_train, X_val, X_test, y_train, y_val, y_test``. The test part is exactly the
+    one ``make_train_test_split`` returns; the validation part is carved out of its training
+    part. Use validation for comparing models and choosing a threshold, test only once.
+    """
+    X_dev, X_test, y_dev, y_test = make_train_test_split(X, y, test_size, random_state)
+    X_train, X_val, y_train, y_val = train_test_split(
+        X_dev, y_dev, test_size=val_size, stratify=y_dev, random_state=random_state
+    )
+    return X_train, X_val, X_test, y_train, y_val, y_test
 
 
 def build_preprocessor(X: pd.DataFrame) -> ColumnTransformer:
@@ -121,14 +149,39 @@ def cross_validate_models(
     return pd.DataFrame.from_dict(rows, orient="index")
 
 
-def evaluate(model: Pipeline, X_test: pd.DataFrame, y_test: pd.Series) -> dict[str, float]:
-    """Metrics on held-out data. Accuracy is omitted on purpose: 84% is achievable by guessing."""
-    pred = model.predict(X_test)
-    proba = model.predict_proba(X_test)[:, 1]
+def select_threshold(y_true, proba, beta: float = 1.0) -> float:
+    """Probability cut-off that maximises F-beta on the scores given.
+
+    Pass validation labels and probabilities (or out-of-fold training predictions), never the
+    test set. ``beta > 1`` weighs recall more (missing an at-risk company costs more than a
+    false alarm); ``beta < 1`` weighs precision more.
+    """
+    y_true = np.asarray(y_true)
+    if len(np.unique(y_true)) < 2:
+        raise ValueError("select_threshold needs both classes in y_true")
+    precision, recall, thresholds = precision_recall_curve(y_true, proba)
+    # the last precision/recall point has no threshold attached
+    precision, recall = precision[:-1], recall[:-1]
+    weighted = beta**2 * precision + recall
+    fbeta = np.divide(
+        (1 + beta**2) * precision * recall, weighted, out=np.zeros_like(weighted), where=weighted > 0
+    )
+    return float(thresholds[np.argmax(fbeta)])
+
+
+def evaluate(
+    model: Pipeline, X_eval: pd.DataFrame, y_eval: pd.Series, threshold: float = DEFAULT_THRESHOLD
+) -> dict[str, float]:
+    """Metrics on held-out data (validation or test) at the given probability cut-off.
+
+    Accuracy is omitted on purpose: 84% is achievable by guessing.
+    """
+    proba = model.predict_proba(X_eval)[:, 1]
+    pred = (proba >= threshold).astype(int)
     return {
-        "precision": precision_score(y_test, pred, zero_division=0),
-        "recall": recall_score(y_test, pred, zero_division=0),
-        "f1": f1_score(y_test, pred, zero_division=0),
-        "roc_auc": roc_auc_score(y_test, proba),
-        "pr_auc": average_precision_score(y_test, proba),
+        "precision": precision_score(y_eval, pred, zero_division=0),
+        "recall": recall_score(y_eval, pred, zero_division=0),
+        "f1": f1_score(y_eval, pred, zero_division=0),
+        "roc_auc": roc_auc_score(y_eval, proba),
+        "pr_auc": average_precision_score(y_eval, proba),
     }
