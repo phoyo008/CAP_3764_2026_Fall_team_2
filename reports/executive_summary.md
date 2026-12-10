@@ -1,7 +1,7 @@
 # Executive Summary Report
 
-Team Number: 2
-Date: December 10, 2026
+Team Number: 2  
+Date: December 10, 2026  
 Subject: Corporate Financial Risk Assessment
 
 ## Project Goal
@@ -14,7 +14,15 @@ The Kaggle dataset contains 5,000 records. The cleaning workflow removed 1,425 e
 
 Notebook 06 found strong evidence that the label is rule-like: a depth-2 tree using debt-to-equity ratio and cash flow reproduced the labels, and the ratio derived from liabilities and assets had a Spearman correlation of 1.000 with debt-to-equity ratio. The dataset documentation does not confirm the label-generation process, so these findings indicate possible target leakage rather than establish how the labels were created. We excluded Debt_Equity_Ratio, Cash_Flow, and Total_Liabilities from the final 14-feature model.
 
+![Debt-to-equity ratio distribution and cash-flow relationship by dataset risk label.](figures/leakage_rule_evidence.png)
+
+*Figure 1. Notebook 06 evidence: labels separate sharply above a debt-to-equity ratio of 2.50, consistent with a possible rule-based target.*
+
 On five-fold stratified cross-validation using training data, gradient boosting had mean average precision (AP) of 0.410, compared with 0.323 for logistic regression and 0.161 for the no-skill baseline. We selected gradient boosting for the reduced-feature model. The classification threshold was chosen by maximizing F1 on the validation split only (threshold 0.117). After selection, we refit on train plus validation and evaluated the test split once. Test results were precision 0.171, recall 0.687, F1 0.274, ROC-AUC 0.607, and AP 0.378. The low precision means many flagged records are false alarms; these metrics describe agreement with the dataset label, not real-world default risk.
+
+![Exploratory precision-recall AUC comparison for all features and reduced feature sets.](figures/leakage_sensitivity_pr_auc.png)
+
+*Figure 2. Notebook 06 exploratory comparison shows how removing suspected label-rule features reduces PR-AUC; its earlier test scores are not the final model results reported above.*
 
 ## Recommendations
 
