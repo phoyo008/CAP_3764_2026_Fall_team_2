@@ -27,16 +27,19 @@ Source: 06_leakage_and_sensitivity.ipynb §2, §3 (rule), §4 (proxy check), §5
 # Without the rule inputs, the signal is weak
 - Best model (gradient boosting): **PR-AUC 0.378** vs **0.161** for guessing, about **2.3×** better at ranking, but weak
 - At the default cut-off it catches fewer than 1 in 4 at-risk companies (recall **0.226**)
-- Tuning did not help: the best settings were the defaults (0.378)
+- Tuning helped modestly: gradient boosting validation PR-AUC **0.3513 → 0.3786**, still weak, and part of the gain may be chance
 - The model still leans on net income, a near copy of cash flow (shuffling it costs **0.214** PR-AUC), so part of the rule remains
 figure: reports/figures/leakage_sensitivity_pr_auc.png | PR-AUC as leakage columns are dropped (06_leakage_and_sensitivity)
 notes:
 Once the rule inputs are gone, PR-AUC drops from 1.000 to around 0.34 to 0.38. There is some signal, but
-it is weak, and the limit is the data and the label, not the model settings. Even this number is partly
+it is weak. Tuning gradient boosting on the training rows (learning_rate 0.1, max_depth 2, max_iter 200)
+raised validation PR-AUC from 0.3513 to 0.3786; the validation set has few at-risk companies, so a gain of
+a few hundredths may partly be chance. The deployed model uses the default settings (train_final.py).
+The bigger limit is the data and the label, not the model settings. Even this number is partly
 the rule: the deployed app uses these same 14 inputs, net income included, so every score it shows
 carries this limit. Dropping the proxies too is open team decision #48.
 
-Source: 06_leakage_and_sensitivity.ipynb §5 (reduced-set metrics) and §7 (2.3×); 07_tuning.ipynb §3 to §5;
+Source: 06_leakage_and_sensitivity.ipynb §5 (reduced-set metrics) and §7 (2.3×); 07_tuning.ipynb §3 to §5 (validation comparison, after #62);
 05_feature_importance.ipynb §3 (0.214); deployed features in src/risk_data/train_final.py.
 ---
 # What this means
